@@ -302,6 +302,7 @@ function fixture(minimumNativeY?: number, diagnosticsEnabled = false) {
       shortcut: 'Command+E',
     }),
     syncVisualCapture: () => {},
+    process,
   };
   const script = `let overlay;
 let themeColor = 'iris';

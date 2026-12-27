@@ -56,8 +56,29 @@ function addonPath(): string {
     : join(moduleDirectory, 'native', 'qwen-live-harness-appshot.node');
 }
 
+function unavailableNativeAppshot(): NativeAppshot {
+  const unavailable = async () => {
+    throw new Error('Screen capture is unavailable on this Host.');
+  };
+  return {
+    getPermissionState: () => ({
+      accessibility: false,
+      screenRecording: false,
+    }),
+    requestAccessibility: () => false,
+    requestScreenRecording: () => false,
+    captureAppshot: unavailable,
+    listDisplays: () => [],
+    captureDisplay: unavailable,
+  };
+}
+
 export function loadNativeAppshot(): NativeAppshot {
   if (loaded) return loaded;
+  if (process.platform !== 'darwin') {
+    loaded = unavailableNativeAppshot();
+    return loaded;
+  }
   loaded = require(addonPath()) as NativeAppshot;
   return loaded;
 }

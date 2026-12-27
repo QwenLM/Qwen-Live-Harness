@@ -43,16 +43,27 @@ export function shouldCaptureLiveVisual(
   status: Pick<LiveStatus, 'callId' | 'state'>,
   visualInput: unknown,
 ): boolean {
-  return (
-    visualInput !== undefined &&
-    status.callId !== undefined &&
-    ['starting', 'listening', 'thinking', 'speaking'].includes(status.state)
-  );
+  if (
+    visualInput === undefined ||
+    status.callId === undefined ||
+    !['starting', 'listening', 'thinking', 'speaking'].includes(status.state)
+  ) {
+    return false;
+  }
+  if (
+    typeof visualInput === 'object' &&
+    visualInput !== null &&
+    'source' in visualInput &&
+    (visualInput as { source?: unknown }).source === 'none'
+  ) {
+    return false;
+  }
+  return true;
 }
 
 export function shouldShowCameraPreview(
   status: Pick<LiveStatus, 'available' | 'state'>,
-  visualInput: { source: 'screen' | 'camera' } | undefined,
+  visualInput: { source: 'screen' | 'camera' | 'none' } | undefined,
   connectionReady: boolean,
 ): boolean {
   return (

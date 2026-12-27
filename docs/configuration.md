@@ -8,19 +8,19 @@ After setup, most everyday options are available in **Settings** on the voice ca
 
 ## Where to change a setting
 
-| I want to…                                         | Where to go                                        |
-| -------------------------------------------------- | -------------------------------------------------- |
-| Choose or create a voice                           | Settings → Sound → Voice                           |
-| Change the microphone                              | Settings → Sound → Microphone                      |
-| Switch between screen and camera                   | Settings → Video Source                            |
-| Continuously share the current view                | Settings → Capture Mode → Live Feed                |
-| Choose a display                                   | Settings → Video Source → Display                  |
-| Enable memory, select a library, or rename it      | Settings → Personalization → Memory                |
-| Change the color palette                           | Settings → Personalization → Color palette         |
-| Switch language or light/dark theme                | Settings → Personalization → Language / Appearance |
-| Choose how background requests are approved        | Settings → Background Harness permissions          |
-| Change a model, API key, resolution, or frame rate | Settings → Open configuration                      |
-| Start or end a call                                | Start call / End call, or `Command+E`              |
+| I want to…                                         | Where to go                                         |
+| -------------------------------------------------- | --------------------------------------------------- |
+| Choose or create a voice                           | Settings → Sound → Voice                            |
+| Change the microphone                              | Settings → Sound → Microphone                       |
+| Switch between screen, camera, or no vision        | Settings → Video Source                             |
+| Continuously share the current view                | Settings → Capture Mode → Live Feed                 |
+| Choose a display                                   | Settings → Video Source → Display                   |
+| Enable memory, select a library, or rename it      | Settings → Personalization → Memory                 |
+| Change the color palette                           | Settings → Personalization → Color palette          |
+| Switch language or light/dark theme                | Settings → Personalization → Language / Appearance  |
+| Choose how background requests are approved        | Settings → Background Harness permissions           |
+| Change a model, API key, resolution, or frame rate | Settings → Open configuration                       |
+| Start or end a call                                | Start call / End call, or `Command+E` / `Control+E` |
 
 ## Edit your configuration in five steps
 
@@ -86,6 +86,7 @@ The default main model is `qwen3.8-omni-flash-realtime`. For another model or an
 | ------------------ | ------------------------------------ | --------------------------------------------------- |
 | `language`         | `"zh-CN"` or `"en"`                  | Fixed UI text; changing it in Settings is easier    |
 | `realtimeApiKey`   | Entered during initialization        | Change account or service region                    |
+| `realtimeProvider` | `"dashscope"`                        | Keep DashScope; local providers are not implemented |
 | `realtimeModel`    | `"qwen3.8-omni-flash-realtime"`      | Change the live conversation model                  |
 | `realtimeEndpoint` | Beijing endpoint                     | Switch between Beijing and Singapore                |
 | `voice`            | Model default (`"Tina"` for 3.8/3.5) | Change the voice; use a name supported by the model |
@@ -170,11 +171,13 @@ For example, to explicitly use 1 FPS and 720p:
 
 | Setting                        | Purpose                                            | Default                                               |
 | ------------------------------ | -------------------------------------------------- | ----------------------------------------------------- |
-| `visualInput.source`           | Screen or camera at startup                        | `"screen"`; use `"camera"` for the camera             |
+| `visualInput.source`           | Screen, camera, or no vision at startup            | `"screen"`; `"camera"` or `"none"`                    |
 | `visualInput.mode`             | On-demand snapshots or continuous input at startup | `"on-demand"`; use `"live-feed"` for continuous input |
 | `visualInput.fps`              | Live Feed frames per second                        | `1`; range `0.1`–`10`                                 |
 | `visualInput.liveResolution`   | Target resolution for live frames                  | `1280 × 720`                                          |
 | `visualInput.cameraResolution` | Camera preview and video stream resolution         | `1280 × 720`                                          |
+
+The configured source is a preference. The daemon intersects it with the connected Host: if the Host cannot capture the screen or camera, the session uses `none` and the call stays audio-only. Linux Hosts do not currently provide screen capture or Appshot.
 
 Enter sizes as width × height. The original aspect ratio is preserved. Frames may be compressed or resized before transmission, so a larger configured size does not necessarily reveal more detail.
 

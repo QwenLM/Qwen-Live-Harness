@@ -18,7 +18,7 @@ export interface LiveDiscoveryRecord {
   instanceNonce: string;
 }
 
-export type LiveVisualSource = 'screen' | 'camera';
+export type LiveVisualSource = 'screen' | 'camera' | 'none';
 export type LiveVisualMode = 'on-demand' | 'live-feed';
 
 export interface LiveMemoryState {
@@ -164,7 +164,12 @@ export interface LiveHostHello {
   bundleId: string;
   instanceNonce: string;
   capabilities?: {
-    outputAudioEndMarkerV1: true;
+    outputAudioEndMarkerV1?: true;
+    /** Device support, not session requirements or current self-checks. */
+    screenCapture?: boolean;
+    appshot?: boolean;
+    camera?: boolean;
+    globalShortcut?: boolean;
   };
   permissions: {
     microphone: LivePermissionState;
@@ -366,7 +371,11 @@ export type LiveDaemonMessage =
       heartbeatIntervalMs: number;
       epoch: number;
       capabilities?: {
-        outputAudioEndMarkerV1: true;
+        outputAudioEndMarkerV1?: true;
+        screenCapture?: boolean;
+        appshot?: boolean;
+        camera?: boolean;
+        globalShortcut?: boolean;
       };
       visualInput?: LiveVisualInput;
       memory?: LiveMemoryState;

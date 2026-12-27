@@ -275,4 +275,13 @@ describe('one-command application startup', () => {
       expect.stringContaining('startup.host_checked'),
     );
   });
+
+  it('opens the source Host on Linux after the daemon is ready', async () => {
+    const f = fixture();
+    f.dependencies.platform = 'linux';
+    await expect(
+      startCliApplication(config, f.options, f.dependencies),
+    ).resolves.toEqual({ reused: false });
+    expect(f.dependencies.openHost).toHaveBeenCalledOnce();
+  });
 });

@@ -1116,3 +1116,36 @@ it.each([
   });
   expect(() => loadConfig({ QWEN_LIVE_HARNESS_DATA_DIR: dataDir })).toThrow();
 });
+
+describe('realtime provider configuration', () => {
+  it('defaults to DashScope and accepts visual source none', async () => {
+    const dataDir = await temporaryDataDir();
+    const config = loadConfig({
+      QWEN_LIVE_HARNESS_DATA_DIR: dataDir,
+      DASHSCOPE_API_KEY: 'fixture-key',
+      QWEN_LIVE_HARNESS_VISUAL_SOURCE: 'none',
+    });
+    expect(config.realtime.provider).toBe('dashscope');
+    expect(config.visualInput.source).toBe('none');
+  });
+
+  it.each(['local-native', 'local-cascade'] as const)(
+    'rejects unimplemented provider %s before requiring a DashScope key',
+    async (provider) => {
+      const dataDir = await dataDirWithConfig({ realtimeProvider: provider });
+      expect(() => loadConfig({ QWEN_LIVE_HARNESS_DATA_DIR: dataDir })).toThrow(
+        /not implemented/,
+      );
+    },
+  );
+
+  it('rejects an unknown provider without falling back to DashScope', async () => {
+    const dataDir = await dataDirWithConfig({
+      realtimeProvider: 'private-config-value',
+      realtimeApiKey: 'fixture-key',
+    });
+    expect(() => loadConfig({ QWEN_LIVE_HARNESS_DATA_DIR: dataDir })).toThrow(
+      /Unknown realtime provider/,
+    );
+  });
+});

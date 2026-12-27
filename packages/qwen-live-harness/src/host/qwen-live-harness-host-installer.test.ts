@@ -808,6 +808,23 @@ describe('LiveHostInstaller', () => {
     expect(installLatest).not.toHaveBeenCalled();
   });
 
+  it('launches a Linux source Host without treating installation as macOS-only', async () => {
+    const launch = vi.fn(async () => {});
+    const linux = new LiveHostInstaller({
+      platform: 'linux',
+      architecture: 'x64',
+      launch,
+    });
+    await expect(linux.launch()).resolves.toMatchObject({
+      state: 'installed',
+    });
+    expect(launch).toHaveBeenCalledOnce();
+    await expect(linux.ensureInstalled()).resolves.toMatchObject({
+      state: 'error',
+      retryable: false,
+    });
+  });
+
   it('keeps an installation failure retryable', async () => {
     const installer = new LiveHostInstaller({
       platform: 'darwin',

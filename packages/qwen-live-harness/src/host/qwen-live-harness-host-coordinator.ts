@@ -48,6 +48,14 @@ import {
   type LiveVisualSource,
 } from './types.js';
 import { isScreenDisplayId } from './screen-display.js';
+import {
+  effectiveVisualSource,
+  hasDeclaredDeviceCapabilities,
+  hostSupportsAppshot,
+  hostSupportsScreenCapture,
+  parseHostDeviceCapabilities,
+  sessionRequiresGlobalShortcut,
+} from './session-capabilities.js';
 import { LiveLogger } from '../logger.js';
 import {
   emitRuntimeFailure,
@@ -301,6 +309,24 @@ function parseHello(
   ) {
     return undefined;
   }
+  const rawCapabilities = value['capabilities'];
+  let capabilities: LiveHostHello['capabilities'];
+  if (rawCapabilities !== undefined) {
+    if (!isObject(rawCapabilities)) return undefined;
+    if (
+      rawCapabilities['outputAudioEndMarkerV1'] !== undefined &&
+      rawCapabilities['outputAudioEndMarkerV1'] !== true
+    )
+      return undefined;
+    const device = parseHostDeviceCapabilities(rawCapabilities);
+    if (!device) return undefined;
+    capabilities = {
+      ...(rawCapabilities['outputAudioEndMarkerV1'] === true
+        ? { outputAudioEndMarkerV1: true as const }
+        : {}),
+      ...device,
+    };
+  }
   return {
     ...(value as unknown as StandaloneHostHello),
     permissions: {
@@ -309,6 +335,7 @@ function parseHello(
         ? cameraPermission
         : 'not_determined',
     } as LiveHostHello['permissions'],
+    ...(capabilities ? { capabilities } : {}),
   };
 }
 
@@ -375,7 +402,7 @@ function isBoundedVisualImage(image: unknown): image is string {
 }
 
 function isVisualSource(value: unknown): value is LiveVisualSource {
-  return value === 'screen' || value === 'camera';
+  return value === 'screen' || value === 'camera' || value === 'none';
 }
 
 function validDisplayCaptureIdentity(value: Record<string, unknown>): boolean {
@@ -399,6 +426,7 @@ function parseVisualFrame(
     !Number.isSafeInteger(epoch) ||
     epoch < 0 ||
     !isVisualSource(value['source']) ||
+    value['source'] === 'none' ||
     !validDisplayCaptureIdentity(value) ||
     !isBoundedVisualImage(image)
   ) {
@@ -508,6 +536,7 @@ function parseVisualCaptureResult(
         : {}),
     };
   }
+  if (source !== 'screen') return undefined;
   if (
     !isBoundedString(value['appName'], 512) ||
     (value['windowTitle'] !== undefined &&
@@ -812,6 +841,13 @@ export class LiveHostCoordinator {
         : DEFAULT_SHORTCUT;
   }
 
+  private sessionVisualInput(): LiveVisualInput {
+    return {
+      ...this.visualInput,
+      source: effectiveVisualSource(this.visualInput.source, this.host?.hello),
+    };
+  }
+
   setHandlers(handlers: LiveCallHandlers): void {
     this.handlers = handlers;
   }
@@ -970,13 +1006,14 @@ export class LiveHostCoordinator {
             ? 'checking'
             : 'unavailable',
     };
+    const sessionVisual = this.sessionVisualInput();
     if (hello) {
       requirements.microphone = permissionRequirement(
         hello.permissions.microphone,
       );
-      if (this.visualInput.source === 'camera') {
+      if (sessionVisual.source === 'camera') {
         requirements.camera = permissionRequirement(hello.permissions.camera);
-      } else {
+      } else if (sessionVisual.source === 'screen') {
         requirements.screenRecording = permissionRequirement(
           hello.permissions.screenRecording,
         );
@@ -987,20 +1024,25 @@ export class LiveHostCoordinator {
       requirements.audioOutput = hello.selfChecks.audioOutput
         ? 'ready'
         : 'unavailable';
-      requirements.globalShortcut = hello.selfChecks.globalShortcut
-        ? 'ready'
-        : 'unavailable';
-      if (
-        this.visualInput.source === 'screen' &&
-        this.visualInput.mode === 'on-demand'
-      ) {
-        requirements.appshot = hello.selfChecks.appshot
-          ? appshot.state
+      if (sessionRequiresGlobalShortcut(hello)) {
+        requirements.globalShortcut = hello.selfChecks.globalShortcut
+          ? 'ready'
           : 'unavailable';
+      } else if (hello.selfChecks.globalShortcut) {
+        requirements.globalShortcut = 'ready';
+      }
+      if (
+        sessionVisual.source === 'screen' &&
+        sessionVisual.mode === 'on-demand'
+      ) {
+        requirements.appshot =
+          hello.selfChecks.appshot && hostSupportsAppshot(hello)
+            ? appshot.state
+            : 'unavailable';
       }
     } else if (
-      this.visualInput.source === 'screen' &&
-      this.visualInput.mode === 'on-demand' &&
+      sessionVisual.source === 'screen' &&
+      sessionVisual.mode === 'on-demand' &&
       appshot.state !== 'ready'
     ) {
       requirements.appshot = appshot.state;
@@ -1123,7 +1165,7 @@ export class LiveHostCoordinator {
           epoch: call.epoch,
           callId: call.callId,
           mode,
-          visualInput: { ...this.visualInput },
+          visualInput: { ...this.sessionVisualInput() },
         }),
       ).catch(() => {
         this.failCall(call.epoch, this.uiText('runtime.startFailed'), {
@@ -1305,13 +1347,20 @@ export class LiveHostCoordinator {
   ): Promise<LiveVisualCapture> {
     const call = this.call;
     const host = this.host;
-    const display = this.visualInput.source === 'screen';
+    const sessionVisual = this.sessionVisualInput();
+    const display = sessionVisual.source === 'screen';
+    if (sessionVisual.source === 'none')
+      return Promise.reject(
+        new Error(
+          'On Demand capture is available only to the active Qwen Live Harness session with a ready selected source.',
+        ),
+      );
     if (display && !host?.hello?.displayCaptureV1)
       return Promise.reject(
         new Error(this.uiText('runtime.displayCaptureUnsupported')),
       );
     const sourceReady =
-      this.visualInput.source === 'camera'
+      sessionVisual.source === 'camera'
         ? host?.hello?.permissions.camera === 'granted'
         : host?.hello?.permissions.screenRecording === 'granted';
     if (
@@ -1319,7 +1368,7 @@ export class LiveHostCoordinator {
       call.coordinator?.sessionId !== callerSessionId ||
       !host?.hello ||
       !this.isLeaseHealthy(host) ||
-      this.visualInput.mode !== 'on-demand' ||
+      sessionVisual.mode !== 'on-demand' ||
       !sourceReady
     ) {
       return Promise.reject(
@@ -1329,23 +1378,23 @@ export class LiveHostCoordinator {
       );
     }
     const requestId = randomUUID();
-    const source = this.visualInput.source;
+    const source = sessionVisual.source;
     const screenDisplayId = display
-      ? (this.visualInput.screenDisplayId ?? 'primary')
+      ? (sessionVisual.screenDisplayId ?? 'primary')
       : undefined;
     // Background Monitor/Memory callers explicitly request the bounded
     // display feed size. The Appshot tool keeps its own snapshot resolution.
     const backgroundDisplay = display && options.screenScope === 'display';
     const snapshotWidth = backgroundDisplay
-      ? this.visualInput.liveWidth
+      ? sessionVisual.liveWidth
       : source === 'camera'
-        ? this.visualInput.cameraSnapshotWidth
-        : this.visualInput.snapshotWidth;
+        ? sessionVisual.cameraSnapshotWidth
+        : sessionVisual.snapshotWidth;
     const snapshotHeight = backgroundDisplay
-      ? this.visualInput.liveHeight
+      ? sessionVisual.liveHeight
       : source === 'camera'
-        ? this.visualInput.cameraSnapshotHeight
-        : this.visualInput.snapshotHeight;
+        ? sessionVisual.cameraSnapshotHeight
+        : sessionVisual.snapshotHeight;
     this.debug('visual.capture_requested', {
       epoch: call.epoch,
       source,
@@ -1614,30 +1663,35 @@ export class LiveHostCoordinator {
     if (hello.permissions.microphone !== 'granted') {
       return 'microphone_permission';
     }
+    const sessionVisual = this.sessionVisualInput();
     if (
-      this.visualInput.source === 'camera' &&
+      sessionVisual.source === 'camera' &&
       hello.permissions.camera !== 'granted'
     )
       return 'camera_permission';
-    if (this.visualInput.source === 'screen' && !hello.displayCaptureV1)
+    if (sessionVisual.source === 'screen' && !hello.displayCaptureV1)
       return 'host_version';
     if (
-      this.visualInput.source === 'screen' &&
+      sessionVisual.source === 'screen' &&
       hello.permissions.screenRecording !== 'granted'
     )
       return 'screen_recording_permission';
     if (!hello.selfChecks.audioInput) return 'audio_input';
     if (!hello.selfChecks.audioOutput) return 'audio_output';
-    if (!hello.selfChecks.globalShortcut) return 'global_shortcut';
     if (
-      this.visualInput.source === 'screen' &&
-      this.visualInput.mode === 'on-demand' &&
+      sessionRequiresGlobalShortcut(hello) &&
+      !hello.selfChecks.globalShortcut
+    )
+      return 'global_shortcut';
+    if (
+      sessionVisual.source === 'screen' &&
+      sessionVisual.mode === 'on-demand' &&
       !hello.selfChecks.appshot
     )
       return 'appshot';
     if (
-      this.visualInput.source === 'screen' &&
-      this.visualInput.mode === 'on-demand' &&
+      sessionVisual.source === 'screen' &&
+      sessionVisual.mode === 'on-demand' &&
       appshot.state !== 'ready'
     )
       return 'appshot';
@@ -2300,7 +2354,11 @@ export class LiveHostCoordinator {
     const memory = this.memoryState();
     this.sendHost({
       type: 'host.welcome',
-      displayCaptureV1: true,
+      ...(hello.displayCaptureV1 === true ||
+      (!hasDeclaredDeviceCapabilities(hello) &&
+        hostSupportsScreenCapture(hello))
+        ? { displayCaptureV1: true as const }
+        : {}),
       ...(this.options.subagentsControlV1
         ? { subagentsControlV1: true as const }
         : {}),
@@ -2323,10 +2381,32 @@ export class LiveHostCoordinator {
         : {}),
       heartbeatIntervalMs: this.heartbeatIntervalMs,
       epoch: this.nextEpoch,
-      ...(hello.capabilities?.outputAudioEndMarkerV1 === true
-        ? { capabilities: { outputAudioEndMarkerV1: true as const } }
+      ...(hello.capabilities
+        ? {
+            capabilities: {
+              ...(hello.capabilities.outputAudioEndMarkerV1 === true
+                ? { outputAudioEndMarkerV1: true as const }
+                : {}),
+              ...(hasDeclaredDeviceCapabilities(hello)
+                ? {
+                    ...(typeof hello.capabilities.screenCapture === 'boolean'
+                      ? { screenCapture: hello.capabilities.screenCapture }
+                      : {}),
+                    ...(typeof hello.capabilities.appshot === 'boolean'
+                      ? { appshot: hello.capabilities.appshot }
+                      : {}),
+                    ...(typeof hello.capabilities.camera === 'boolean'
+                      ? { camera: hello.capabilities.camera }
+                      : {}),
+                    ...(typeof hello.capabilities.globalShortcut === 'boolean'
+                      ? { globalShortcut: hello.capabilities.globalShortcut }
+                      : {}),
+                  }
+                : {}),
+            },
+          }
         : {}),
-      visualInput: { ...this.visualInput },
+      visualInput: { ...this.sessionVisualInput() },
       status: projectStatusForHost(status),
       ...(memory ? { memory } : {}),
     });
@@ -2385,8 +2465,8 @@ export class LiveHostCoordinator {
       !call ||
       call.epoch !== message.epoch ||
       call.state === 'stopping' ||
-      this.visualInput.mode !== 'live-feed' ||
-      this.visualInput.source !== message.source ||
+      this.sessionVisualInput().mode !== 'live-feed' ||
+      this.sessionVisualInput().source !== message.source ||
       (message.source === 'screen' &&
         (!this.host?.hello?.displayCaptureV1 ||
           message.screenScope !== 'display' ||
@@ -2508,7 +2588,7 @@ export class LiveHostCoordinator {
       this.handlers.onVisualSettings?.({
         epoch: call.epoch,
         callId: call.callId,
-        visualInput: { ...this.visualInput },
+        visualInput: { ...this.sessionVisualInput() },
       });
     }
     this.broadcastState();
@@ -2881,7 +2961,7 @@ export class LiveHostCoordinator {
       ...(this.options.getUiLanguage
         ? { uiLanguageV1: this.options.getUiLanguage() }
         : {}),
-      visualInput: { ...this.visualInput },
+      visualInput: { ...this.sessionVisualInput() },
       status: projectStatusForHost(status),
       ...(memory ? { memory } : {}),
     });

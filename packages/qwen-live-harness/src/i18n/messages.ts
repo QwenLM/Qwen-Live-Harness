@@ -1247,6 +1247,15 @@ export const LIVE_MESSAGES = {
     'zh-CN':
       '请配置 DashScope API key：设置环境变量 DASHSCOPE_API_KEY，或填写 config.json 中的 realtimeApiKey。',
   },
+  'config.realtimeProviderUnknown': {
+    en: 'Unknown realtime provider {provider}. Use dashscope, local-native, or local-cascade.',
+    'zh-CN':
+      '未知的实时语音提供方 {provider}。请使用 dashscope、local-native 或 local-cascade。',
+  },
+  'config.realtimeProviderUnimplemented': {
+    en: 'Realtime provider {provider} is not implemented. Use dashscope.',
+    'zh-CN': '实时语音提供方 {provider} 尚未实现，请使用 dashscope。',
+  },
   'config.portInvalid': {
     en: 'port or QWEN_LIVE_HARNESS_PORT must be an integer from 0 to 65535.',
     'zh-CN': 'port 或环境变量 QWEN_LIVE_HARNESS_PORT 必须是 0–65535 的整数。',
@@ -1623,6 +1632,11 @@ export const LIVE_MESSAGES = {
   'installer.macOnly': {
     en: 'Qwen Live Harness Host is available only on macOS.',
     'zh-CN': 'Qwen Live Harness Host 仅支持 macOS。',
+  },
+  'installer.linuxSourceRequired': {
+    en: 'On Linux, start the source Host from this checkout with npm start after installing Host dependencies.',
+    'zh-CN':
+      '在 Linux 上请先安装 Host 依赖，再从本仓库用 npm start 启动源码 Host。',
   },
   'installer.notInstalled': {
     en: 'Qwen Live Harness Host is not installed. Run qwen-live-harness init to install it.',

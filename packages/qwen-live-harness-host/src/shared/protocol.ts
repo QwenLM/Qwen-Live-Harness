@@ -28,7 +28,7 @@ export const MAX_VISUAL_WIDTH = 7680;
 export const MIN_VISUAL_HEIGHT = 120;
 export const MAX_VISUAL_HEIGHT = 4320;
 
-export type VisualSource = 'screen' | 'camera';
+export type VisualSource = 'screen' | 'camera' | 'none';
 export type VisualMode = 'on-demand' | 'live-feed';
 export type UiLanguageState = { language: LiveLanguage };
 export interface VoiceState {
@@ -168,7 +168,12 @@ export type PlaybackIdentity = {
 };
 
 export type HostCapabilities = {
-  outputAudioEndMarkerV1: true;
+  outputAudioEndMarkerV1?: true;
+  /** Device support. False means unsupported, not optional. */
+  screenCapture?: boolean;
+  appshot?: boolean;
+  camera?: boolean;
+  globalShortcut?: boolean;
 };
 
 export type OutputAudioFrame = PlaybackIdentity & {
@@ -470,14 +475,50 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseHostCapabilities(value: unknown): HostCapabilities | undefined {
+  if (!isRecord(value)) return undefined;
+  const allowed = new Set([
+    'outputAudioEndMarkerV1',
+    'screenCapture',
+    'appshot',
+    'camera',
+    'globalShortcut',
+  ]);
+  if (Object.keys(value).some((key) => !allowed.has(key))) return undefined;
   if (
-    !isRecord(value) ||
-    Object.keys(value).length !== 1 ||
+    value.outputAudioEndMarkerV1 !== undefined &&
     value.outputAudioEndMarkerV1 !== true
-  ) {
+  )
     return undefined;
+  for (const key of [
+    'screenCapture',
+    'appshot',
+    'camera',
+    'globalShortcut',
+  ] as const) {
+    if (value[key] !== undefined && typeof value[key] !== 'boolean')
+      return undefined;
   }
-  return { outputAudioEndMarkerV1: true };
+  if (
+    value.outputAudioEndMarkerV1 !== true &&
+    value.screenCapture === undefined &&
+    value.appshot === undefined &&
+    value.camera === undefined &&
+    value.globalShortcut === undefined
+  )
+    return undefined;
+  return {
+    ...(value.outputAudioEndMarkerV1 === true
+      ? { outputAudioEndMarkerV1: true as const }
+      : {}),
+    ...(typeof value.screenCapture === 'boolean'
+      ? { screenCapture: value.screenCapture }
+      : {}),
+    ...(typeof value.appshot === 'boolean' ? { appshot: value.appshot } : {}),
+    ...(typeof value.camera === 'boolean' ? { camera: value.camera } : {}),
+    ...(typeof value.globalShortcut === 'boolean'
+      ? { globalShortcut: value.globalShortcut }
+      : {}),
+  };
 }
 
 function boundedString(
@@ -690,7 +731,7 @@ function parseVisualInput(value: unknown): VisualInput | undefined {
   const hasSnapshotSize =
     snapshotWidth !== undefined || snapshotHeight !== undefined;
   if (
-    (source !== 'screen' && source !== 'camera') ||
+    (source !== 'screen' && source !== 'camera' && source !== 'none') ||
     (mode !== 'on-demand' && mode !== 'live-feed') ||
     (value.screenDisplayId !== undefined &&
       !isScreenDisplayId(value.screenDisplayId)) ||
@@ -1130,7 +1171,9 @@ export function encodeHostControlMessage(message: HostControlMessage): string {
     message.type === 'host.visual_settings' &&
     (!Number.isSafeInteger(message.epoch) ||
       message.epoch < 0 ||
-      (message.source !== 'screen' && message.source !== 'camera') ||
+      (message.source !== 'screen' &&
+        message.source !== 'camera' &&
+        message.source !== 'none') ||
       (message.mode !== 'on-demand' && message.mode !== 'live-feed') ||
       (message.screenDisplayId !== undefined &&
         !isScreenDisplayId(message.screenDisplayId)) ||

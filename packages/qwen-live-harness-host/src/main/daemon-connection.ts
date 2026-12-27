@@ -93,6 +93,7 @@ export type ConnectionSnapshot = {
 export type HostReadiness = {
   permissions: HostPermissions;
   selfChecks: HostSelfChecks;
+  capabilities?: HostCapabilities;
 };
 
 export function canSendHostControlMessage(
@@ -869,6 +870,7 @@ export class LiveDaemonConnection {
       !this.welcomed ||
       epoch !== this.epoch ||
       !isValidInputImageFrame(image) ||
+      source === 'none' ||
       (source === 'screen' &&
         (!this.displayCaptureV1 ||
           displayId === 'primary' ||
@@ -1037,13 +1039,18 @@ export class LiveDaemonConnection {
       const readiness = this.callbacks.getReadiness();
       this.sendControl({
         type: 'host.hello',
-        displayCaptureV1: true,
+        ...(readiness.capabilities?.screenCapture === false
+          ? {}
+          : { displayCaptureV1: true as const }),
         subagentsV1: true,
         protocolVersion: LIVE_PROTOCOL_VERSION,
         hostVersion: this.hostVersion,
         bundleId: LIVE_HOST_BUNDLE_ID,
         instanceNonce: this.hostInstanceNonce,
-        capabilities: { outputAudioEndMarkerV1: true },
+        capabilities: {
+          outputAudioEndMarkerV1: true,
+          ...readiness.capabilities,
+        },
         permissions: readiness.permissions,
         selfChecks: readiness.selfChecks,
       });
@@ -1104,6 +1111,8 @@ export class LiveDaemonConnection {
             this.publish({ phase: 'error', error: 'daemon_identity' });
             return;
           }
+          if (this.rejectUnsupportedVisual(socket, message.visualInput?.source))
+            return;
           this.welcomed = true;
           this.callbacks.onDaemonIdentity?.({ ...record });
           this.shutdownTarget = message.daemonShutdownV1
@@ -1202,6 +1211,8 @@ export class LiveDaemonConnection {
                   (this.subagentsV1.reportRevision ?? 0)))
           )
             this.subagentsV1 = message.subagentsV1;
+          if (this.rejectUnsupportedVisual(socket, message.visualInput?.source))
+            return;
           if (message.visualInput) {
             this.visualInput = message.visualInput;
             if (
@@ -1499,6 +1510,23 @@ export class LiveDaemonConnection {
       if (this.currentRecord) this.connect(this.currentRecord);
     }, delay);
     this.reconnectTimer.unref();
+  }
+
+  private rejectUnsupportedVisual(
+    socket: WebSocket,
+    source: VisualSource | undefined,
+  ): boolean {
+    const capabilities = this.callbacks.getReadiness().capabilities;
+    if (
+      (source === 'screen' && capabilities?.screenCapture === false) ||
+      (source === 'camera' && capabilities?.camera === false)
+    ) {
+      this.intentionalClose = true;
+      socket.close(4006, 'unsupported visual source');
+      this.publish({ phase: 'incompatible', error: 'host_version' });
+      return true;
+    }
+    return false;
   }
 
   private sendControl(message: HostControlMessage): boolean {

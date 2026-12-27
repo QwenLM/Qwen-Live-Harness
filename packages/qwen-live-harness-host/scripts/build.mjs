@@ -45,53 +45,57 @@ const nodeIncludeCandidates = [
 const nodeInclude = nodeIncludeCandidates.find((candidate) =>
   existsSync(join(candidate, 'node_api.h')),
 );
-if (process.platform !== 'darwin' || !nodeInclude) {
-  throw new Error(
-    'Building Qwen Live Harness Host Appshot requires macOS Node headers.',
+if (process.platform === 'darwin') {
+  if (!nodeInclude) {
+    throw new Error(
+      'Building Qwen Live Harness Host Appshot requires macOS Node headers.',
+    );
+  }
+  const nativeDirectory = join(distDir, 'native');
+  mkdirSync(nativeDirectory, { recursive: true });
+  const clang = execFileSync('/usr/bin/xcrun', ['--find', 'clang++'], {
+    encoding: 'utf8',
+  }).trim();
+  const macosSdk = execFileSync('/usr/bin/xcrun', ['--show-sdk-path'], {
+    encoding: 'utf8',
+  }).trim();
+  execFileSync(
+    clang,
+    [
+      '-std=c++20',
+      '-fobjc-arc',
+      '-fblocks',
+      '-bundle',
+      '-undefined',
+      'dynamic_lookup',
+      '-mmacosx-version-min=12.0',
+      '-isysroot',
+      macosSdk,
+      '-arch',
+      'arm64',
+      '-arch',
+      'x86_64',
+      '-I',
+      nodeInclude,
+      join(appDir, 'src', 'native', 'appshot.mm'),
+      '-framework',
+      'AppKit',
+      '-framework',
+      'ApplicationServices',
+      '-framework',
+      'ColorSync',
+      '-framework',
+      'ImageIO',
+      '-framework',
+      'ScreenCaptureKit',
+      '-o',
+      join(nativeDirectory, 'qwen-live-harness-appshot.node'),
+    ],
+    { stdio: 'inherit' },
   );
+} else if (process.platform !== 'linux') {
+  throw new Error('Building Qwen Live Harness Host requires macOS or Linux.');
 }
-const nativeDirectory = join(distDir, 'native');
-mkdirSync(nativeDirectory, { recursive: true });
-const clang = execFileSync('/usr/bin/xcrun', ['--find', 'clang++'], {
-  encoding: 'utf8',
-}).trim();
-const macosSdk = execFileSync('/usr/bin/xcrun', ['--show-sdk-path'], {
-  encoding: 'utf8',
-}).trim();
-execFileSync(
-  clang,
-  [
-    '-std=c++20',
-    '-fobjc-arc',
-    '-fblocks',
-    '-bundle',
-    '-undefined',
-    'dynamic_lookup',
-    '-mmacosx-version-min=12.0',
-    '-isysroot',
-    macosSdk,
-    '-arch',
-    'arm64',
-    '-arch',
-    'x86_64',
-    '-I',
-    nodeInclude,
-    join(appDir, 'src', 'native', 'appshot.mm'),
-    '-framework',
-    'AppKit',
-    '-framework',
-    'ApplicationServices',
-    '-framework',
-    'ColorSync',
-    '-framework',
-    'ImageIO',
-    '-framework',
-    'ScreenCaptureKit',
-    '-o',
-    join(nativeDirectory, 'qwen-live-harness-appshot.node'),
-  ],
-  { stdio: 'inherit' },
-);
 
 await esbuild({
   entryPoints: [join(appDir, 'src', 'main', 'index.ts')],

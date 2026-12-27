@@ -4,16 +4,16 @@
 
 [Project overview](../../README.md) · [Configuration and features](../../docs/configuration.md) · [Daemon development](../qwen-live-harness/README.md)
 
-Host is the macOS desktop component: UI, permissions, audio capture/playback, camera and screen capture, and global shortcuts. The daemon owns model connections, tools, background tasks, Memory, and Proactive. Host does not call model APIs directly or bundle Node.js or a daemon installer.
+Host is the desktop component: UI, permissions, audio capture/playback, camera and screen capture, and global shortcuts. On Linux the source build supports audio-only calls: it does not advertise screen capture or Appshot, and a missing shortcut does not block a call. The daemon owns model connections, tools, background tasks, Memory, and Proactive. Host does not call model APIs directly or bundle Node.js or a daemon installer.
 
 This guide is for desktop developers. For installation and everyday settings, use the [configuration guide](../../docs/configuration.md).
 
 ## Development environment
 
-- macOS 12 or later, on Apple Silicon or Intel.
+- macOS 12 or later, on Apple Silicon or Intel, or Linux for the audio-only source Host.
 - Node.js 22.13+; Node 22 from the repository's `.nvmrc` is recommended.
-- Xcode Command Line Tools or full Xcode, with working `xcrun --find clang++` and `xcrun --show-sdk-path`.
-- Node.js headers for building native modules, including `node_api.h`. The build checks `NODE_INCLUDE_DIR` first, then the current Node.js installation's `include/node`, Homebrew, and `/usr/local`.
+- On macOS, Xcode Command Line Tools or full Xcode, with working `xcrun --find clang++` and `xcrun --show-sdk-path`.
+- On macOS, Node.js headers for building native modules, including `node_api.h`. The build checks `NODE_INCLUDE_DIR` first, then the current Node.js installation's `include/node`, Homebrew, and `/usr/local`. Linux builds skip the native Appshot module.
 
 Host has its own `package-lock.json` and dependency tree. Root `npm ci` does not install Electron; install Host dependencies separately. Native Appshot is implemented in Objective-C++ and built as a universal arm64/x64 N-API module. See [`scripts/build.mjs`](scripts/build.mjs).
 
@@ -91,12 +91,13 @@ An installed Host starts the daemon from paths registered in `run/runtime.json`,
 
 ## Devices and permissions
 
-| Visual mode | Required macOS permissions   |
+| Visual mode | Required permissions         |
 | ----------- | ---------------------------- |
 | Screen      | Microphone, Screen Recording |
 | Camera      | Microphone, Camera           |
+| None        | Microphone                   |
 
-Unselected-source permissions must not block interaction. `Command+E` uses Electron `globalShortcut`, without Input Monitoring. Development Electron and released applications have separate macOS permission identities.
+Unselected-source permissions must not block interaction. `Command+E` on macOS and `Control+E` on Linux use Electron `globalShortcut`, without Input Monitoring. On Linux the shortcut is attempted but is not required for a call; Start/Stop on the orb remains available. Development Electron and released applications have separate macOS permission identities.
 
 Built-in Appshot needs no separate capture application, CLI, MCP server, or runtime download. Screen On Demand, Live Feed, and visual monitors capture the full selected display, excluding Host windows; this path does not need Accessibility permission. On Demand retains an original PNG and encodes a transport-sized snapshot. Camera preview, live frames, and snapshots share one engine; hiding preview does not stop capture.
 

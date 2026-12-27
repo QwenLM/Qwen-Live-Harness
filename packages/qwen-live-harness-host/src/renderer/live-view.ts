@@ -363,9 +363,11 @@ export class LiveView {
     const canRecoverAudio =
       Boolean(state.audioError) &&
       state.permissions.microphone === 'granted' &&
-      (state.visualInput?.source === 'camera'
-        ? state.permissions.camera === 'granted'
-        : state.permissions.screenRecording === 'granted');
+      (state.visualInput?.source === 'none'
+        ? true
+        : state.visualInput?.source === 'camera'
+          ? state.permissions.camera === 'granted'
+          : state.permissions.screenRecording === 'granted');
     const needsSetup =
       !canRecoverAudio &&
       shouldRenderSetup(state.live, state.connection === 'ready');
@@ -605,7 +607,12 @@ export class LiveView {
       [this.setupCamera, state.visualInput?.source === 'camera'],
     ] as const) {
       control.disabled =
-        pending || state.connection !== 'ready' || !state.visualInput;
+        pending ||
+        state.connection !== 'ready' ||
+        !state.visualInput ||
+        (control === this.setupScreen &&
+          state.visualInput.source === 'none' &&
+          !state.canSelectScreenDisplay);
       control.classList.toggle('selected', selected);
       control.setAttribute('aria-pressed', String(selected));
     }
@@ -614,7 +621,9 @@ export class LiveView {
         permission === 'microphone' ||
         (state.visualInput?.source === 'camera'
           ? permission === 'camera'
-          : permission === 'screenRecording');
+          : state.visualInput?.source === 'screen'
+            ? permission === 'screenRecording'
+            : false);
       controls.row.hidden = state.connection !== 'ready' || !relevant;
       const granted = state.permissions[permission] === 'granted';
       text(

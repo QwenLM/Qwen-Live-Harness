@@ -4,14 +4,16 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { LIVE_HOST_PROTOCOL_VERSION } from './types.js';
 import { PACKAGE_VERSION } from '../version.js';
@@ -510,6 +512,67 @@ async function installLatestHost(
   }
 }
 
+function locateCheckoutHostDirectory(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(here, '../../../qwen-live-harness-host'),
+    path.resolve(here, '../../qwen-live-harness-host'),
+    path.resolve(process.cwd(), 'packages/qwen-live-harness-host'),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(path.join(candidate, 'dist', 'main.cjs'))) {
+      return candidate;
+    }
+  }
+  throw new InstallerError('installer.linuxSourceRequired');
+}
+
+async function findCheckoutElectron(hostDirectory: string): Promise<string> {
+  const require = createRequire(path.join(hostDirectory, 'package.json'));
+  const packageDirectory = path.dirname(
+    require.resolve('electron/package.json'),
+  );
+  const dist = path.join(packageDirectory, 'dist');
+  const relative = (
+    await fsp.readFile(path.join(packageDirectory, 'path.txt'), 'utf8')
+  ).trim();
+  const executable = path.resolve(dist, relative);
+  if (!relative || !executable.startsWith(`${dist}${path.sep}`)) {
+    throw new InstallerError('installer.linuxSourceRequired');
+  }
+  return executable;
+}
+
+async function launchLinuxSourceHost(
+  options?: LiveHostLaunchOptions,
+): Promise<void> {
+  options?.signal?.throwIfAborted();
+  const hostDirectory = locateCheckoutHostDirectory();
+  const electron = await findCheckoutElectron(hostDirectory);
+  const hostArgs = [hostDirectory];
+  if (options?.debug) hostArgs.push('--live-harness-debug');
+  if (options?.connectOnly) hostArgs.push('--qwen-live-harness-connect-only');
+  if (options?.discoveryPath) {
+    hostArgs.push(
+      `--qwen-live-harness-discovery-file=${path.resolve(options.discoveryPath)}`,
+    );
+  }
+  if (options?.owner) {
+    hostArgs.push(
+      `--qwen-live-harness-owner=${options.owner.pid}:${options.owner.instanceNonce}`,
+    );
+  }
+  const environment = { ...process.env };
+  delete environment['ELECTRON_RUN_AS_NODE'];
+  const child = spawn(electron, hostArgs, {
+    cwd: hostDirectory,
+    env: environment,
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+}
+
 async function launchInstalledHost(
   options?: LiveHostLaunchOptions,
 ): Promise<void> {
@@ -607,7 +670,9 @@ export class LiveHostInstaller {
     this.currentArchitecture = deps.architecture ?? process.arch;
     this.inspectInstalled = deps.inspectInstalled ?? inspectInstalledHost;
     this.installLatest = deps.installLatest ?? installLatestHost;
-    this.launchHost = deps.launch ?? launchInstalledHost;
+    this.launchHost =
+      deps.launch ??
+      (this.platform === 'linux' ? launchLinuxSourceHost : launchInstalledHost);
   }
 
   getStatus(): LiveHostInstallStatus {
@@ -651,6 +716,23 @@ export class LiveHostInstaller {
   ): Promise<LiveHostInstallStatus> {
     const signal = options?.signal;
     signal?.throwIfAborted();
+    if (this.platform === 'linux') {
+      if (this.operation) return await awaitLaunchStep(this.operation, signal);
+      try {
+        options?.onStage?.('checking');
+        signal?.throwIfAborted();
+        this.status = { state: 'launching', version: PACKAGE_VERSION };
+        options?.onStage?.('opening');
+        signal?.throwIfAborted();
+        await awaitLaunchStep(this.launchHost(options), signal);
+        signal?.throwIfAborted();
+        this.status = { state: 'installed', version: PACKAGE_VERSION };
+      } catch (error) {
+        signal?.throwIfAborted();
+        this.setError(errorMessage(error), true);
+      }
+      return this.getStatus();
+    }
     if (this.platform !== 'darwin') {
       return this.setError(liveMessage('installer.macOnly'), false);
     }

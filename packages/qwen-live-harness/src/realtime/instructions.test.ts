@@ -504,6 +504,25 @@ describe('live instructions visual routing', () => {
     );
   });
 
+  it('tells the model not to claim vision when the session source is none', () => {
+    const instructions = buildLiveInstructions({
+      source: 'none',
+      mode: 'on-demand',
+      fps: 1,
+      liveWidth: 1280,
+      liveHeight: 720,
+    });
+    expect(instructions).toContain(
+      '[VISUAL_INPUT] source=none mode=on-demand.',
+    );
+    expect(instructions).toContain(
+      'Source `none` means this call has no visual input',
+    );
+    expect(instructions).toContain(
+      'When Source is `none`, do not call `appshot`',
+    );
+  });
+
   it('adds the Proactive routing and delivery contract by default', () => {
     const instructions = buildLiveInstructions();
 

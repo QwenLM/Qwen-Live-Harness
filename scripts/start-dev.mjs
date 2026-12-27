@@ -93,6 +93,9 @@ async function assertNoHost(executable) {
       ) ||
       command?.includes(
         '/packages/qwen-live-harness-host/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron',
+      ) ||
+      command?.includes(
+        '/packages/qwen-live-harness-host/node_modules/electron/dist/electron',
       )
     );
   });
@@ -123,8 +126,8 @@ export async function runDevelopment(options = {}, overrides = {}) {
     startupTimeoutMs: STARTUP_TIMEOUT_MS,
     ...overrides,
   };
-  if (!initializing && deps.platform !== 'darwin')
-    throw new Error('The source Host currently requires macOS.');
+  if (!initializing && deps.platform !== 'darwin' && deps.platform !== 'linux')
+    throw new Error('The source Host currently requires macOS or Linux.');
   const children = new Set();
   let daemon;
   let host;
@@ -356,7 +359,7 @@ async function main() {
   }
   if (options.help) {
     process.stdout.write(
-      'Usage: npm start -- [init] [--debug]\nWithout init: build and run daemon + Host from this checkout (macOS). Ctrl+C stops both.\nWith init (also npm run init): build the daemon and configure source development; do not install or launch Host.\n',
+      'Usage: npm start -- [init] [--debug]\nWithout init: build and run daemon + Host from this checkout (macOS or Linux). Ctrl+C stops both.\nWith init (also npm run init): build the daemon and configure source development; do not install or launch Host.\n',
     );
     return;
   }

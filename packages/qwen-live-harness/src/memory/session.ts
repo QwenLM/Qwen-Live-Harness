@@ -384,6 +384,7 @@ export class MemorySession {
     if (
       this.isClosed ||
       !this.observerEnabled ||
+      this.visualSource === 'none' ||
       source !== this.visualSource ||
       !image
     )
@@ -395,6 +396,7 @@ export class MemorySession {
     if (source === this.visualSource) return;
     this.stopObserver();
     this.visualSource = source;
+    if (source === 'none') return;
     this.scheduleObserver(0);
   }
 

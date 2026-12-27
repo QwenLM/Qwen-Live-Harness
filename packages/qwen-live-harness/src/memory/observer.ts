@@ -18,7 +18,7 @@ import { formatTimestamp } from './recorder.js';
 import { indexText } from './tokenize.js';
 
 export { OBSERVER_PROMPT } from './prompts.js';
-export type MemoryVisualSource = 'screen' | 'camera';
+export type MemoryVisualSource = 'screen' | 'camera' | 'none';
 export interface MemoryVisualFrame {
   image: string;
   source: MemoryVisualSource;

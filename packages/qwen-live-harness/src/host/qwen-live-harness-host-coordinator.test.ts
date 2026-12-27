@@ -3624,6 +3624,108 @@ describe('Host coordinator failure diagnostics', () => {
       (Reflect.get(value, 'reportedFailures') as Set<string>).size,
     ).toBeLessThanOrEqual(128);
   });
+
+  it('keeps legacy hello requirements and omits undeclared device capabilities from welcome', () => {
+    const value = coordinator();
+    const socket = connectReady(value);
+    const welcome = socket
+      .messages()
+      .find((message) => message.type === 'host.welcome');
+    expect(welcome).toMatchObject({
+      displayCaptureV1: true,
+      visualInput: { source: 'screen' },
+    });
+    expect(welcome).not.toHaveProperty('capabilities.screenCapture');
+    expect(value.getStatus()).toMatchObject({ available: true, state: 'idle' });
+  });
+
+  it('allows an audio-only Linux hello without screen, Appshot, or shortcut readiness', async () => {
+    const value = coordinator();
+    const { displayCaptureV1: _displayCaptureV1, ...linuxHello } = readyHello({
+      capabilities: {
+        outputAudioEndMarkerV1: true,
+        screenCapture: false,
+        appshot: false,
+        camera: true,
+        globalShortcut: true,
+      },
+      permissions: {
+        microphone: 'granted',
+        camera: 'not_determined',
+        accessibility: 'not_determined',
+        screenRecording: 'denied',
+      },
+      selfChecks: {
+        audioInput: true,
+        audioOutput: true,
+        globalShortcut: false,
+        appshot: false,
+      },
+    });
+    const socket = connectReady(value, linuxHello);
+    const welcome = socket
+      .messages()
+      .find((message) => message.type === 'host.welcome');
+    expect(welcome).toMatchObject({
+      visualInput: { source: 'none' },
+      capabilities: {
+        outputAudioEndMarkerV1: true,
+        screenCapture: false,
+        appshot: false,
+        camera: true,
+        globalShortcut: true,
+      },
+    });
+    expect(welcome).not.toHaveProperty('displayCaptureV1');
+    expect(value.getStatus()).toMatchObject({ available: true, state: 'idle' });
+    expect(value.getStatus().requirements).not.toHaveProperty('appshot');
+    expect(value.getStatus().requirements).not.toHaveProperty(
+      'screenRecording',
+    );
+    const call = value.start('resume');
+    expect(call.status.available).toBe(true);
+    socket.receive({
+      ...linuxHello,
+      selfChecks: {
+        ...linuxHello.selfChecks,
+        globalShortcut: false,
+        appshot: false,
+      },
+    });
+    expect(value.getStatus()).toMatchObject({
+      available: true,
+      state: call.status.state,
+    });
+    await expect(value.captureVisualContext('missing')).rejects.toThrow(
+      /ready selected source/,
+    );
+  });
+
+  it('still requires a working shortcut for a capture-capable desktop Host', () => {
+    const value = coordinator();
+    connectReady(
+      value,
+      readyHello({
+        capabilities: {
+          outputAudioEndMarkerV1: true,
+          screenCapture: true,
+          appshot: true,
+          camera: true,
+          globalShortcut: true,
+        },
+        selfChecks: {
+          audioInput: true,
+          audioOutput: true,
+          globalShortcut: false,
+          appshot: true,
+        },
+      }),
+    );
+    expect(value.getStatus()).toMatchObject({
+      available: false,
+      blocker: 'global_shortcut',
+    });
+  });
 });
 
 /** Reach into the private pending-capture map to pin its cleanup paths. */

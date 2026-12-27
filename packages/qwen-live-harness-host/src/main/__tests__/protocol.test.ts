@@ -977,4 +977,88 @@ describe('Qwen Live Harness Host protocol', () => {
       },
     );
   });
+
+  it('accepts device capabilities and audio-only visual source none', () => {
+    const hello = {
+      type: 'host.hello' as const,
+      protocolVersion: LIVE_PROTOCOL_VERSION,
+      hostVersion: '0.0.6',
+      bundleId: LIVE_HOST_BUNDLE_ID,
+      instanceNonce: 'host-instance-nonce',
+      capabilities: {
+        outputAudioEndMarkerV1: true as const,
+        screenCapture: false,
+        appshot: false,
+        camera: true,
+        globalShortcut: true,
+      },
+      permissions: {
+        microphone: 'granted' as const,
+        camera: 'not_determined' as const,
+        accessibility: 'not_determined' as const,
+        screenRecording: 'denied' as const,
+      },
+      selfChecks: {
+        audioInput: true,
+        audioOutput: true,
+        globalShortcut: false,
+        appshot: false,
+      },
+    } satisfies HostHello;
+    assert.deepEqual(JSON.parse(encodeHostControlMessage(hello)), hello);
+
+    const welcome = {
+      type: 'host.welcome',
+      protocolVersion: LIVE_PROTOCOL_VERSION,
+      daemonInstanceNonce: 'abcdefghijklmnop',
+      heartbeatIntervalMs: 1_000,
+      epoch: 0,
+      capabilities: {
+        outputAudioEndMarkerV1: true,
+        screenCapture: false,
+        appshot: false,
+        camera: true,
+        globalShortcut: true,
+      },
+      visualInput: {
+        source: 'none',
+        mode: 'on-demand',
+        fps: 1,
+        liveWidth: 1280,
+        liveHeight: 720,
+      },
+      status: {
+        v: 1,
+        available: true,
+        state: 'idle',
+        shortcut: 'Control+E',
+      },
+    };
+    assert.deepEqual(
+      parseDaemonControlMessage(JSON.stringify(welcome)),
+      welcome,
+    );
+    const legacyWelcome = parseDaemonControlMessage(
+      JSON.stringify({
+        ...welcome,
+        capabilities: { outputAudioEndMarkerV1: true },
+        visualInput: { ...welcome.visualInput, source: 'screen' },
+      }),
+    );
+    assert.equal(legacyWelcome?.type, 'host.welcome');
+    if (legacyWelcome?.type === 'host.welcome') {
+      assert.deepEqual(legacyWelcome.capabilities, {
+        outputAudioEndMarkerV1: true,
+      });
+    }
+    assert.equal(
+      parseDaemonControlMessage(
+        JSON.stringify({
+          ...welcome,
+          capabilities: { screenCapture: 'no' },
+        }),
+      ),
+      undefined,
+    );
+  });
 });

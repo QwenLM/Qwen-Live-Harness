@@ -86,6 +86,13 @@ describe('Qwen Live Harness Host state policy', () => {
       ),
       false,
     );
+    assert.equal(
+      shouldCaptureLiveVisual(
+        { state: 'listening', callId: 'call-1' },
+        { source: 'none', mode: 'on-demand' },
+      ),
+      false,
+    );
   });
 
   it('shows a selected camera preview while the usable orb is visible', () => {

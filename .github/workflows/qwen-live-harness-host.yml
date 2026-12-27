@@ -160,3 +160,42 @@ jobs:
           /usr/bin/codesign --verify --deep --strict "$app"
           /usr/bin/codesign -d --entitlements :- "$app" >"$packaged_entitlements" 2>/dev/null
           assert_live_host_entitlements "$packaged_entitlements"
+
+  linux:
+    name: 'Qwen Live Harness Host (ubuntu-latest)'
+    runs-on: 'ubuntu-latest'
+    timeout-minutes: 30
+    steps:
+      - name: 'Check out source'
+        uses: 'actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10' # v6.0.3
+
+      - name: 'Set up Node'
+        uses: 'actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e' # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: 'Install dependencies'
+        working-directory: 'packages/qwen-live-harness-host'
+        run: 'npm ci'
+
+      - name: 'Typecheck Qwen Live Harness Host'
+        working-directory: 'packages/qwen-live-harness-host'
+        run: 'npm run typecheck'
+
+      - name: 'Test Qwen Live Harness Host'
+        working-directory: 'packages/qwen-live-harness-host'
+        run: 'npm test'
+
+      - name: 'Build Qwen Live Harness Host without native Appshot'
+        working-directory: 'packages/qwen-live-harness-host'
+        run: 'npm run build'
+
+      - name: 'Confirm Linux build skipped the Appshot native module'
+        working-directory: 'packages/qwen-live-harness-host'
+        run: |
+          set -euo pipefail
+          test -f dist/main.cjs
+          if [ -e dist/native/qwen-live-harness-appshot.node ]; then
+            echo '::error::Linux Host build produced a native Appshot module.'
+            exit 1
+          fi

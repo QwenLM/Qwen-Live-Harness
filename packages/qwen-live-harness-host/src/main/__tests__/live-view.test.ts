@@ -322,6 +322,25 @@ describe('persistent Live orb and Settings', () => {
     });
     assert.equal(h.layouts.at(-1), 'setup');
   });
+  it('keeps audio-only setup free of screen and camera permission rows', () => {
+    const h = setup();
+    const state = h.state();
+    h.update({
+      ...state,
+      live: { ...state.live, available: false, state: 'unavailable' },
+      visualInput: { ...state.visualInput!, source: 'none' },
+      permissions: {
+        ...state.permissions,
+        camera: 'denied',
+        screenRecording: 'denied',
+      },
+      canSelectScreenDisplay: false,
+    });
+    assert.equal(h.get('[data-permission="microphone"]').hidden, false);
+    assert.equal(h.get('[data-permission="camera"]').hidden, true);
+    assert.equal(h.get('[data-permission="screenRecording"]').hidden, true);
+  });
+
   it('requires Screen Recording without asking for accessibility in either Screen mode', () => {
     const h = setup();
     const state = h.state();

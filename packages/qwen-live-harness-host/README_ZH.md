@@ -4,16 +4,16 @@
 
 [项目首页](../../README_ZH.md) · [配置与功能指南](../../docs/configuration_ZH.md) · [Daemon 开发指南](../qwen-live-harness/README_ZH.md)
 
-Host 是 macOS 桌面端，负责 UI、权限、音频采集与播放、摄像头和屏幕采集，以及全局快捷键。模型连接、工具、后台任务、Memory 和 Proactive 由 daemon 管理。Host 不直接调用模型 API，也不附带 Node.js 或 daemon 安装包。
+Host 是桌面端，负责 UI、权限、音频采集与播放、摄像头和屏幕采集，以及全局快捷键。Linux 源码构建支持纯音频通话：不声明屏幕采集或 Appshot，快捷键不可用也不会阻止通话。模型连接、工具、后台任务、Memory 和 Proactive 由 daemon 管理。Host 不直接调用模型 API，也不附带 Node.js 或 daemon 安装包。
 
 本文面向桌面端开发者，安装与日常设置见[配置与功能指南](../../docs/configuration_ZH.md)。
 
 ## 开发环境
 
-- macOS 12 或更高版本，支持 Apple Silicon 和 Intel。
+- macOS 12 或更高版本，支持 Apple Silicon 和 Intel；Linux 可用于纯音频源码 Host。
 - Node.js 22.13+；推荐使用仓库 `.nvmrc` 指定的 Node 22。
-- Xcode Command Line Tools 或完整 Xcode，确保 `xcrun --find clang++` 和 `xcrun --show-sdk-path` 可用。
-- 用于构建原生模块的 Node.js 头文件，包括 `node_api.h`。构建脚本优先检查 `NODE_INCLUDE_DIR`，然后检查当前 Node.js 安装的 `include/node`、Homebrew 和 `/usr/local`。
+- macOS 需要 Xcode Command Line Tools 或完整 Xcode，确保 `xcrun --find clang++` 和 `xcrun --show-sdk-path` 可用。
+- macOS 需要用于构建原生模块的 Node.js 头文件，包括 `node_api.h`。构建脚本优先检查 `NODE_INCLUDE_DIR`，然后检查当前 Node.js 安装的 `include/node`、Homebrew 和 `/usr/local`。Linux 构建会跳过原生 Appshot 模块。
 
 Host 使用独立的 `package-lock.json` 和依赖目录，需要单独安装依赖；根目录的 `npm ci` 不会安装 Electron。原生 Appshot 使用 Objective-C++ 编写，构建时生成兼容 arm64/x64 的通用 N-API 模块。构建过程见 [`scripts/build.mjs`](scripts/build.mjs)。
 
@@ -91,12 +91,13 @@ Host 通过回环地址 WebSocket 端点 `/live/host` 连接 daemon。发现文�
 
 ## 设备与权限
 
-| 当前视觉模式 | 所需 macOS 权限  |
+| 当前视觉模式 | 所需权限         |
 | ------------ | ---------------- |
 | Screen       | 麦克风、屏幕录制 |
 | Camera       | 麦克风、摄像头   |
+| None         | 麦克风           |
 
-未选中来源的权限不能阻止交互。`Command+E` 使用 Electron `globalShortcut`，无需输入监控权限。开发 Electron 与发行版应用在 macOS 中是不同的权限身份。
+未选中来源的权限不能阻止交互。macOS 上的 `Command+E` 与 Linux 上的 `Control+E` 使用 Electron `globalShortcut`，无需输入监控权限。Linux 会尝试注册快捷键，但通话不依赖它；仍可用语音球上的开始／结束按钮。开发 Electron 与发行版应用在 macOS 中是不同的权限身份。
 
 内置 Appshot 无需单独的截图应用、CLI、MCP 服务或运行时下载。Screen On Demand、Live Feed 和视觉 Monitor 采集选定显示器完整画面并排除 Host 窗口，不需要辅助功能权限。On Demand 保留原始 PNG，再编码为满足传输限制的截图。摄像头预览、实时帧和截图共用引擎；隐藏预览不会停止采集。
 

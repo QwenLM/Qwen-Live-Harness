@@ -738,4 +738,214 @@ describe('LiveDaemonConnection', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(finishedOutputs, []);
   });
+
+  it('sends Linux audio-only hello capabilities and rejects a screen-only old daemon', async () => {
+    const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    cleanup.push(() => {
+      for (const client of server.clients) client.terminate();
+      server.close();
+    });
+    await once(server, 'listening');
+    const address = server.address();
+    assert(address && typeof address === 'object');
+    const directory = await mkdtemp(join(tmpdir(), 'live-linux-hello-'));
+    cleanup.push(() => rm(directory, { recursive: true, force: true }));
+    const discoveryPath = join(directory, 'daemon.json');
+    await writeFile(
+      discoveryPath,
+      JSON.stringify({
+        url: `http://127.0.0.1:${address.port}`,
+        token: 'fixture-private-token',
+        protocolVersion: LIVE_PROTOCOL_VERSION,
+        pid: process.pid,
+        instanceNonce: 'abcdefghijklmnop',
+      }),
+      { mode: 0o600 },
+    );
+
+    let peer: WebSocket | undefined;
+    const connected = new Promise<WebSocket>((resolve) => {
+      server.once('connection', (socket) => {
+        peer = socket;
+        resolve(socket);
+      });
+    });
+    const snapshots: string[] = [];
+    const connection = new LiveDaemonConnection(
+      '0.0.6',
+      {
+        getReadiness: () => ({
+          permissions: {
+            microphone: 'granted',
+            camera: 'not_determined',
+            accessibility: 'not_determined',
+            screenRecording: 'denied',
+          },
+          selfChecks: {
+            audioInput: true,
+            audioOutput: true,
+            globalShortcut: false,
+            appshot: false,
+          },
+          capabilities: {
+            screenCapture: false,
+            appshot: false,
+            camera: true,
+            globalShortcut: true,
+          },
+        }),
+        onSnapshot: (snapshot) => snapshots.push(snapshot.phase),
+        onOutputAudio: () => {},
+        onOutputAudioFinished: () => {},
+        onClearOutput: () => {},
+      },
+      discoveryPath,
+    );
+    cleanup.push(() => connection.stop());
+    connection.start();
+    await connected;
+    assert(peer);
+    const helloFrame = await nextMessage(peer);
+    const hello = JSON.parse(
+      helloFrame.data.toString('utf8'),
+    ) as HostControlMessage;
+    assert.equal(hello.type, 'host.hello');
+    assert.equal('displayCaptureV1' in hello, false);
+    assert.deepEqual(hello.capabilities, {
+      outputAudioEndMarkerV1: true,
+      screenCapture: false,
+      appshot: false,
+      camera: true,
+      globalShortcut: true,
+    });
+
+    peer.send(
+      JSON.stringify({
+        type: 'host.welcome',
+        protocolVersion: LIVE_PROTOCOL_VERSION,
+        daemonInstanceNonce: 'abcdefghijklmnop',
+        heartbeatIntervalMs: 1_000,
+        epoch: 0,
+        displayCaptureV1: true,
+        capabilities: { outputAudioEndMarkerV1: true },
+        visualInput: {
+          source: 'screen',
+          mode: 'on-demand',
+          fps: 1,
+          liveWidth: 1280,
+          liveHeight: 720,
+        },
+        status: {
+          v: 1,
+          available: false,
+          state: 'unavailable',
+          shortcut: 'Control+E',
+        },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(connection.getSnapshot().phase, 'incompatible');
+    assert.equal(connection.getSnapshot().error, 'host_version');
+    assert.equal(snapshots.at(-1), 'incompatible');
+  });
+
+  it('accepts an audio-only welcome from a daemon that understands none', async () => {
+    const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    cleanup.push(() => {
+      for (const client of server.clients) client.terminate();
+      server.close();
+    });
+    await once(server, 'listening');
+    const address = server.address();
+    assert(address && typeof address === 'object');
+    const directory = await mkdtemp(join(tmpdir(), 'live-linux-welcome-'));
+    cleanup.push(() => rm(directory, { recursive: true, force: true }));
+    const discoveryPath = join(directory, 'daemon.json');
+    await writeFile(
+      discoveryPath,
+      JSON.stringify({
+        url: `http://127.0.0.1:${address.port}`,
+        token: 'fixture-private-token',
+        protocolVersion: LIVE_PROTOCOL_VERSION,
+        pid: process.pid,
+        instanceNonce: 'abcdefghijklmnop',
+      }),
+      { mode: 0o600 },
+    );
+
+    let peer: WebSocket | undefined;
+    const connected = new Promise<WebSocket>((resolve) => {
+      server.once('connection', (socket) => {
+        peer = socket;
+        resolve(socket);
+      });
+    });
+    const connection = new LiveDaemonConnection(
+      '0.0.6',
+      {
+        getReadiness: () => ({
+          permissions: {
+            microphone: 'granted',
+            camera: 'not_determined',
+            accessibility: 'not_determined',
+            screenRecording: 'denied',
+          },
+          selfChecks: {
+            audioInput: true,
+            audioOutput: true,
+            globalShortcut: false,
+            appshot: false,
+          },
+          capabilities: {
+            screenCapture: false,
+            appshot: false,
+            camera: true,
+            globalShortcut: true,
+          },
+        }),
+        onSnapshot: () => {},
+        onOutputAudio: () => {},
+        onOutputAudioFinished: () => {},
+        onClearOutput: () => {},
+      },
+      discoveryPath,
+    );
+    cleanup.push(() => connection.stop());
+    connection.start();
+    await connected;
+    assert(peer);
+    await nextMessage(peer);
+    peer.send(
+      JSON.stringify({
+        type: 'host.welcome',
+        protocolVersion: LIVE_PROTOCOL_VERSION,
+        daemonInstanceNonce: 'abcdefghijklmnop',
+        heartbeatIntervalMs: 1_000,
+        epoch: 0,
+        capabilities: {
+          outputAudioEndMarkerV1: true,
+          screenCapture: false,
+          appshot: false,
+          camera: true,
+          globalShortcut: true,
+        },
+        visualInput: {
+          source: 'none',
+          mode: 'on-demand',
+          fps: 1,
+          liveWidth: 1280,
+          liveHeight: 720,
+        },
+        status: {
+          v: 1,
+          available: true,
+          state: 'idle',
+          shortcut: 'Control+E',
+        },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(connection.getSnapshot().phase, 'ready');
+    assert.equal(connection.getSnapshot().visualInput?.source, 'none');
+  });
 });

@@ -2,7 +2,7 @@
 
 [简体中文](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/README_ZH.md) | English
 
-This directory contains the `qwen-live-harness` npm package. The daemon manages model connections, conversation scheduling, task delegation, Proactive, and Memory. The separate macOS Host handles the desktop UI, system permissions, and device capture.
+This directory contains the `qwen-live-harness` npm package. The daemon manages model connections, conversation scheduling, task delegation, Proactive, and Memory. The separate Host handles the desktop UI, system permissions, and device capture on macOS, with an audio-only Linux source build.
 
 [Project overview and installation](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/README.md) · [Configuration and features](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/docs/configuration.md) · [Host development guide](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness-host/README.md)
 
@@ -10,7 +10,7 @@ This directory contains the `qwen-live-harness` npm package. The daemon manages 
 
 ## Run from source
 
-Use Node.js **22.13+**. Full desktop interaction currently requires macOS. Run all commands below from the **repository root**:
+Use Node.js **22.13+**. Full desktop interaction with screen capture and Appshot currently requires macOS. Linux can run the source Host for audio-only calls. Run all commands below from the **repository root**:
 
 ```bash
 npm ci
@@ -212,7 +212,7 @@ Report announcements wait for user speech, foreground responses, and device play
 
 Each report is limited to 2,000 characters. Reception limits are 20 per minute overall and 6 per source socket; attribution and speech queues hold 32 each; display history holds 100. Addresses and associations expire at call end, and old messages are not replayed. Previous-call reports remain visible until the next call starts.
 
-Implementation: [`qwen-peer-discovery.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/adaptor/qwen-peer-discovery.ts), [`qwen-peer-controller.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/adaptor/qwen-peer-controller.ts), [`qwen-peer-reports.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/adaptor/qwen-peer-reports.ts), and [`session-reports.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/orchestrator/session-reports.ts). The peer SDK includes a pinned copy of the [official Node-only source](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/vendor/qwen-code-peer/README.md), with provenance checks. Peer transport supports macOS/Linux; full desktop interaction still requires macOS. Terminal protocol tests use Qwen Code 0.23.3; older versions may not support these capabilities. See the checks below for integration verification.
+Implementation: [`qwen-peer-discovery.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/adaptor/qwen-peer-discovery.ts), [`qwen-peer-controller.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/adaptor/qwen-peer-controller.ts), [`qwen-peer-reports.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/adaptor/qwen-peer-reports.ts), and [`session-reports.ts`](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/orchestrator/session-reports.ts). The peer SDK includes a pinned copy of the [official Node-only source](https://github.com/QwenLM/Qwen-Live-Harness/blob/main/packages/qwen-live-harness/src/vendor/qwen-code-peer/README.md), with provenance checks. Peer transport supports macOS/Linux; full desktop interaction with screen capture still requires macOS. Linux source Host supports audio-only calls. Terminal protocol tests use Qwen Code 0.23.3; older versions may not support these capabilities. See the checks below for integration verification.
 
 ### Terminal integration checks
 
@@ -285,6 +285,7 @@ Host protocol **v9** is defined in [host/types.ts](https://github.com/QwenLM/Qwe
 
 - Preserve call epoch and output ID through audio start, end markers, playback completion and clearing. Stale acknowledgements must not advance new output.
 - Negotiate display capture/end-marker capabilities. Playback completes only after the output's marker and all queued audio drain.
+- Optional `host.hello` device capabilities (`screenCapture`, `appshot`, `camera`, `globalShortcut`) describe support, not session requirements or self-checks. A missing declaration keeps the legacy macOS rules. Protocol v9 stays compatible: a new Host still accepts a welcome that only carries the audio end-marker capability, and an old macOS Host continues without sending the new keys.
 - Proactive events queue FIFO while capture continues; updates/cancellation withdraw old task generations.
 - Full-display capture does not guarantee native resolution. Enforce frame/asset limits and discard captures from old source/display/epoch selections.
 
@@ -517,6 +518,7 @@ General precedence is **environment → `config.json` → built-in defaults**. A
 | Variable                                                  | Setting or purpose                                            |
 | --------------------------------------------------------- | ------------------------------------------------------------- |
 | `DASHSCOPE_API_KEY`, `QWEN_LIVE_HARNESS_REALTIME_API_KEY` | Main DashScope key                                            |
+| `QWEN_LIVE_HARNESS_REALTIME_PROVIDER`                     | `realtimeProvider`; only `dashscope` is implemented           |
 | `QWEN_LIVE_HARNESS_REALTIME_ENDPOINT`                     | `realtimeEndpoint`                                            |
 | `QWEN_LIVE_HARNESS_REALTIME_MODEL`                        | `realtimeModel`                                               |
 | `QWEN_LIVE_HARNESS_VOICE`                                 | `voice`                                                       |

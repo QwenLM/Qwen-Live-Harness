@@ -126,7 +126,7 @@ describe('Qwen Live Harness Host audio architecture', () => {
   it('gates output completion on the negotiated end marker and FIFO drain', () => {
     assert.match(
       daemonConnection,
-      /capabilities: \{ outputAudioEndMarkerV1: true \}/u,
+      /capabilities: \{\s*outputAudioEndMarkerV1: true,/u,
     );
     assert.match(
       daemonConnection,

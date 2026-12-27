@@ -62,6 +62,7 @@ async function testConfig(): Promise<LiveConfig> {
   const base = await temporaryDirectory();
   return {
     realtime: {
+      provider: 'dashscope',
       endpoint: 'https://dashscope.example.invalid',
       apiKey: 'test-api-key',
       model: 'test-model',

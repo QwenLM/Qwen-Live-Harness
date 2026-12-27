@@ -27,6 +27,7 @@ import {
   ConfigurationError,
   readConfigurationValue,
 } from './configuration-error.js';
+import { resolveRealtimeProvider } from './realtime/providers/registry.js';
 import {
   PROACTIVE_MONITOR_CHUNK_DURATION_SEC,
   PROACTIVE_MONITOR_FPS,
@@ -73,7 +74,7 @@ export type BackendConfig =
       isDefault: boolean;
     };
 
-export type VisualInputSource = 'screen' | 'camera';
+export type VisualInputSource = 'screen' | 'camera' | 'none';
 export type VisualInputMode = 'on-demand' | 'live-feed';
 export type VisualResolution = 'native' | { width: number; height: number };
 
@@ -120,6 +121,7 @@ export interface LiveConfig {
   /** Missing values retain per-request confirmation. Never migrate old grants. */
   permissionMode?: PermissionMode;
   realtime: {
+    provider: 'dashscope';
     endpoint: string;
     apiKey: string;
     model: string;
@@ -370,9 +372,9 @@ function resolveVisualInput(
     str(env['QWEN_LIVE_HARNESS_VISUAL_SOURCE']) ??
     visualInput['source'] ??
     'screen';
-  if (source !== 'screen' && source !== 'camera') {
+  if (source !== 'screen' && source !== 'camera' && source !== 'none') {
     throw new Error(
-      `Invalid visual input source: ${JSON.stringify(source)} (expected "screen" or "camera")`,
+      `Invalid visual input source: ${JSON.stringify(source)} (expected "screen", "camera" or "none")`,
     );
   }
   const mode =
@@ -1071,6 +1073,16 @@ export function loadConfig(
     { section: 'permissionMode' },
   );
 
+  const provider = readConfigurationValue(
+    'config.sectionInvalid',
+    () =>
+      resolveRealtimeProvider(
+        str(env['QWEN_LIVE_HARNESS_REALTIME_PROVIDER']) ??
+          file['realtimeProvider'],
+      ),
+    { section: 'realtimeProvider' },
+  );
+
   const apiKey =
     str(env['DASHSCOPE_API_KEY']) ??
     str(env['QWEN_LIVE_HARNESS_REALTIME_API_KEY']) ??
@@ -1164,6 +1176,7 @@ export function loadConfig(
     language,
     permissionMode,
     realtime: {
+      provider,
       endpoint:
         str(env['QWEN_LIVE_HARNESS_REALTIME_ENDPOINT']) ??
         str(file['realtimeEndpoint']) ??

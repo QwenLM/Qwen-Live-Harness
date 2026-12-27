@@ -463,7 +463,11 @@ export class LiveDaemon {
             }),
       },
       logger: this.logger,
-      ...(this.config.shortcut ? { shortcut: this.config.shortcut } : {}),
+      ...(this.config.shortcut
+        ? { shortcut: this.config.shortcut }
+        : process.platform === 'linux'
+          ? { shortcut: 'Control+E' }
+          : {}),
       getProviderReadiness: () =>
         this.config.realtime.apiKey
           ? { state: 'ready' }

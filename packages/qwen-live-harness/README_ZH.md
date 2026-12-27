@@ -2,7 +2,7 @@
 
 简体中文 | [English](README.md)
 
-本目录包含 `qwen-live-harness` npm 包。后台服务（daemon）负责模型连接、对话调度、任务委托、Proactive 和 Memory；独立的 macOS Host 负责桌面界面、系统权限和设备采集。
+本目录包含 `qwen-live-harness` npm 包。后台服务（daemon）负责模型连接、对话调度、任务委托、Proactive 和 Memory；独立的 Host 在 macOS 上负责桌面界面、系统权限和设备采集，并提供 Linux 源码下的纯音频构建。
 
 [项目介绍与安装](../../README_ZH.md) · [配置与功能指南](../../docs/configuration_ZH.md) · [Host 开发指南](../qwen-live-harness-host/README_ZH.md)
 
@@ -10,7 +10,7 @@
 
 ## 从源码运行
 
-需要 Node.js **22.13+**；完整桌面交互目前需要 macOS。以下命令均在**仓库根目录**执行：
+需要 Node.js **22.13+**。带屏幕采集和 Appshot 的完整桌面交互目前需要 macOS；Linux 可用源码 Host 进行纯音频通话。以下命令均在**仓库根目录**执行：
 
 ```bash
 npm ci
@@ -212,7 +212,7 @@ QWEN_HOME="$HOME/.qwen" qwen sessions controllers add --label "Qwen Live Harness
 
 每份报告最多 2,000 字符，每分钟最多接收 20 份、每来源 socket 6 份；归因等待与播报队列各最多 32 份，显示历史最多 100 份。通话结束后地址与关联失效，不重放旧消息；上一通话的报告保留到下一次通话开始。
 
-实现入口为 [`qwen-peer-discovery.ts`](src/adaptor/qwen-peer-discovery.ts)、[`qwen-peer-controller.ts`](src/adaptor/qwen-peer-controller.ts)、[`qwen-peer-reports.ts`](src/adaptor/qwen-peer-reports.ts) 和 [`session-reports.ts`](src/orchestrator/session-reports.ts)。peer SDK 采用固定版本的[官方 Node-only 源码](src/vendor/qwen-code-peer/README.md)并校验来源；peer 传输支持 macOS/Linux，完整桌面体验仍要求 macOS。当前终端协议测试基线为 Qwen Code 0.23.3，不代表任意旧版本具备这些能力。集成验证见下文。
+实现入口为 [`qwen-peer-discovery.ts`](src/adaptor/qwen-peer-discovery.ts)、[`qwen-peer-controller.ts`](src/adaptor/qwen-peer-controller.ts)、[`qwen-peer-reports.ts`](src/adaptor/qwen-peer-reports.ts) 和 [`session-reports.ts`](src/orchestrator/session-reports.ts)。peer SDK 采用固定版本的[官方 Node-only 源码](src/vendor/qwen-code-peer/README.md)并校验来源；peer 传输支持 macOS/Linux。带屏幕采集的完整桌面体验仍要求 macOS；Linux 源码 Host 支持纯音频通话。当前终端协议测试基线为 Qwen Code 0.23.3，不代表任意旧版本具备这些能力。集成验证见下文。
 
 ### 终端集成验证
 
@@ -285,6 +285,7 @@ Host 协议 **v9** 定义位于 [host/types.ts](src/host/types.ts)、[realtime-s
 
 - 音频开始、结束标记、播放完成、清空始终携带通话 epoch 和 output ID，旧回执不能推进新输出。
 - 显示器采集／结束标记通过能力协商启用；输出标记和全部排队音频处理完后才确认播放完成。
+- 可选的 `host.hello` 设备能力（`screenCapture`、`appshot`、`camera`、`globalShortcut`）描述 Host 是否支持，而不是会话要求或自检结果。未声明时沿用旧版 macOS 规则。协议仍为 v9：新 Host 能接受只含音频结束标记的 welcome；旧版 macOS Host 不发送新字段时行为保持不变。
 - Proactive 继续采集、事件按 FIFO 等待；更新／取消要撤销旧任务代次的事件。
 - 整屏采集不保证原生分辨率。执行帧／资产上限，丢弃旧来源、显示器或 epoch 的采集结果。
 
@@ -517,6 +518,7 @@ Monitor 没有任务数量上限的配置项；实际并发能力仍受设备资
 | 环境变量                                                  | 对应配置／用途                                         |
 | --------------------------------------------------------- | ------------------------------------------------------ |
 | `DASHSCOPE_API_KEY`、`QWEN_LIVE_HARNESS_REALTIME_API_KEY` | 主 DashScope key                                       |
+| `QWEN_LIVE_HARNESS_REALTIME_PROVIDER`                     | `realtimeProvider`；目前仅实现 `dashscope`             |
 | `QWEN_LIVE_HARNESS_REALTIME_ENDPOINT`                     | `realtimeEndpoint`                                     |
 | `QWEN_LIVE_HARNESS_REALTIME_MODEL`                        | `realtimeModel`                                        |
 | `QWEN_LIVE_HARNESS_VOICE`                                 | `voice`                                                |

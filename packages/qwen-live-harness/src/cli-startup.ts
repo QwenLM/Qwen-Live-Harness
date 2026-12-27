@@ -132,7 +132,10 @@ export async function startCliApplication(
     );
     checkCancelled();
     if (reused) logger.info(liveText(config.language ?? 'en', 'cli.reused'));
-    if (!options.daemonOnly && dependencies.platform === 'darwin') {
+    if (
+      !options.daemonOnly &&
+      (dependencies.platform === 'darwin' || dependencies.platform === 'linux')
+    ) {
       let stageStartedAt = Date.now();
       const status = await dependencies.openHost({
         debug: options.debug,

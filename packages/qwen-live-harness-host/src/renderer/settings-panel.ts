@@ -608,13 +608,16 @@ export class SettingsPanel {
         );
     this.display.title = this.display.selectedOptions[0]?.textContent ?? '';
     this.device.title = this.device.selectedOptions[0]?.textContent ?? '';
+    const screenUnavailable =
+      state.visualInput?.source === 'none' && !state.canSelectScreenDisplay;
     for (const [control, selected] of [
       [this.sourceScreen, state.visualInput?.source === 'screen'],
       [this.sourceCamera, state.visualInput?.source === 'camera'],
       [this.modeDemand, state.visualInput?.mode === 'on-demand'],
       [this.modeFeed, state.visualInput?.mode === 'live-feed'],
     ] as const) {
-      control.disabled = visualDisabled;
+      control.disabled =
+        visualDisabled || (control === this.sourceScreen && screenUnavailable);
       control.classList.toggle('selected', selected);
       control.setAttribute('aria-pressed', String(selected));
     }

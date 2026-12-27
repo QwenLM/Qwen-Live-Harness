@@ -29,6 +29,7 @@ function fixture() {
     'microphonePermission',
     'cameraPermission',
     'requestCameraPermission',
+    'hostDeviceCapabilities',
   ]);
   const declarations = tree.statements
     .filter(
@@ -107,6 +108,7 @@ function fixture() {
     failClosedForReadinessLoss: () => {
       throw new Error('Unexpected readiness loss');
     },
+    process: { platform: 'darwin' },
   };
   const script = `
 let nativeServicesActive = true, nativeServiceGeneration = 1, quitState;

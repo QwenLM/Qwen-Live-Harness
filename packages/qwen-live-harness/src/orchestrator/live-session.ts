@@ -65,7 +65,7 @@ import {
   type NotificationNarrationPreferences,
 } from '../realtime/notification-speech.js';
 import { analyzeQwenRealtimeImage } from '../realtime/visual-analysis.js';
-import { openRecoveringQwenRealtimeSession } from '../realtime/recovering-session.js';
+import { openRealtimeSession } from '../realtime/providers/registry.js';
 import type {
   ContextCompactionConfig,
   ContextCompactionOptions,
@@ -744,7 +744,9 @@ export class LiveSession {
     );
     this.logger = options.logger ?? new LiveLogger();
     this.openRealtime =
-      options.openRealtime ?? openRecoveringQwenRealtimeSession;
+      options.openRealtime ??
+      ((config, callbacks, deps) =>
+        openRealtimeSession('dashscope', config, callbacks, deps));
     this.searchRealtime = options.searchRealtime ?? searchQwenRealtime;
     this.notificationSpeech =
       options.notificationSpeech ?? synthesizeNotificationSpeech;
@@ -1474,7 +1476,8 @@ export class LiveSession {
     if (call.source === 'screen' && call.displayId)
       this.observeDisplay(context, call.displayId);
     context.proactive?.feedImage(call.image);
-    context.memory?.feedImage(call.image, call.source);
+    if (call.source !== 'none')
+      context.memory?.feedImage(call.image, call.source);
     if (!context.realtime || !context.inputAudioStarted) {
       context.queuedVisualFrame = {
         source: call.source,
@@ -4882,6 +4885,12 @@ export class LiveSession {
     handlers.set(WEB_SEARCH_TOOL_NAME, (args) => this.webSearch(context, args));
 
     handlers.set(APPSHOT_TOOL_NAME, async (args, toolContext) => {
+      if (context.visualInput.source === 'none') {
+        return {
+          status: 'error',
+          note: 'Visual input is unavailable on this Host. No capture was started.',
+        };
+      }
       if (context.visualInput.mode !== 'on-demand') {
         throw new Error(
           'Appshot is disabled while visual input uses Live Feed mode.',
@@ -7138,7 +7147,8 @@ export class LiveSession {
         this.active !== context ||
         context.stopping ||
         context.visualInput.mode !== 'on-demand' ||
-        context.visualInput !== visualInput
+        context.visualInput !== visualInput ||
+        visualInput.source === 'none'
       ) {
         throw new Error('Visual capture is no longer available.');
       }
@@ -7516,6 +7526,7 @@ export class LiveSession {
     image: string,
   ): Promise<void> {
     if (!this.searchIsCurrent(context, task) || !task.visual) return;
+    if (task.visual.source === 'none') return;
     this.subagents.update(task.id, {
       status: 'running',
       activity: liveMessage('visual.running'),

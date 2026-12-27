@@ -27,6 +27,8 @@ function fixture() {
     'toggleLive',
     'registerIpc',
     'scheduleReadinessReconnect',
+    'hostDeviceCapabilities',
+    'sessionRequiresGlobalShortcut',
     'hostReadinessBlocker',
     'isHostReady',
     'effectiveLiveStatus',
@@ -144,6 +146,7 @@ function fixture() {
       on: (name: string, handler: Handler) => handlers.set(name, handler),
     },
     READINESS_RECONNECT_DEBOUNCE_MS: 2500,
+    process,
   };
   const controls = runInNewContext(
     ts.transpileModule(
